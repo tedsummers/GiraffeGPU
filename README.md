@@ -62,7 +62,7 @@ Because **GiraffeGPU** searches **~45x faster (`~138,000–144,000 NPS` on Dual 
 
 | Stage / Hardware Configuration | Search Speed (NPS) | Estimated CCRL / FIDE Elo | Estimated Online Blitz / Rapid | Key Drivers |
 | :--- | :---: | :---: | :---: | :--- |
-| **Initial Bootstrap Build (`orginal_eval.net`)** | ~87,000 | **~1700 – 1750 Elo** | **~1900 – 1950** | • Pre-training bootstrap [`orginal_eval.net`](file:///home/idiot/GiraffeGPU/orginal_eval.net) (59/62 hidden value weights & Policy Head zeroed out; preserved in repo for reproducibility via `cp orginal_eval.net eval.net`) |
+| **Initial Bootstrap Build (`orginal_eval.net`)** | ~87,000 | **~1700 – 1750 Elo** | **~1900 – 1950** | • Pre-training bootstrap [`orginal_eval.net`](orginal_eval.net) (59/62 hidden value weights & Policy Head zeroed out; preserved in repo for reproducibility via `cp orginal_eval.net eval.net`) |
 | **Day 1 GPU-Activated + SPSA Build** | **~138,000** | **~1800 – 1850 Elo** | **~2000 – 2050** | • Zero-copy + batched GPU kernels (+58.4% NPS), all 62/62 hidden `w3` neurons activated, SPSA search tuning |
 | **Original 2015 CPU Giraffe (Reference)** | ~3,000 | **~2410 – 2463 Elo** | **~2600 – 2650** | • Matthew Lai's 2015 cluster-trained `eval.net` on CPU (basic search, value-only, no Syzygy) |
 | **Phase 1 Completed (5-Day Foundation)** | **~138,000** | **~2335 Elo** | **~2530 – 2600** | • 754 cycles, 17,360 self-play games, 15 promotions (`2335_eval.net`), Stockfish `depth 10` teacher distillation |
@@ -344,7 +344,7 @@ make test-selfplay
    - The 4,096-move Policy Head is trained to assign high logits to **Stockfish's recommended moves**.
    - During actual games, Giraffe's alpha-beta search examines grandmaster-quality candidate moves **first**, causing immediate **beta-cutoffs** and dramatically increasing search depth.
 4. **Zero Runtime Overhead During Matches**:
-   - Stockfish is **never** invoked during tournament games or benchmark matches. All teacher knowledge is distilled directly into the weights of [`eval.net`](file:///home/idiot/GiraffeGPU/eval.net). During games, GiraffeGPU runs 100% on its own native CUDA kernels at **~138,000 NPS** on dual GPUs.
+   - Stockfish is **never** invoked during tournament games or benchmark matches. All teacher knowledge is distilled directly into the weights of [`eval.net`](eval.net). During games, GiraffeGPU runs 100% on its own native CUDA kernels at **~138,000 NPS** on dual GPUs.
 
 ### 4. Native CUDA Full-Network Weight Trainer (`train_weights.py` & `./GiraffeGPU train`)
 Trains and fine-tunes the entire Dual-Head network (`w1, b1, w2, b2, w3, b3, w_pol, b_pol`) on the GPU using custom CUDA forward/backward and AdamW kernels:
@@ -402,12 +402,12 @@ flowchart TD
 
 | Day | Focus Area | What the Daemon Executes | Expected Elo Gain |
 | :--- | :--- | :--- | :--- |
-| **Day 1** | **Search Parameter Optimization (SPSA)** | Automated tuning of search heuristics using `tune_spsa.py` (`5` iterations $\times$ `6` games per cycle at `60+0.5`, `--concurrency 2`): Late Move Reductions (LMR), Null-Move $R$ margins, Aspiration Window size, and ProbCut margins. | **Measured by SPSA** |
-| **Day 2** | **Tactical Distillation & Opening Tuning** | Dual-GPU self-play with Stockfish teacher distillation (50 games/cycle), 70/30 recency-weighted CUDA full-network training, and 40-game SPRT matches at `60+0.5` (`--concurrency 2`, ~1 hr/cycle). | **Measured by SPRT/LOS** |
-| **Day 3** | **Large-Scale Dual-GPU Self-Play** | Continuous dual-GPU self-play starting from randomized opening positions (`testing/books/openings.epd`) with SPRT / `LOS >= 80%` gating at `60+0.5`. | **Measured by SPRT/LOS** |
-| **Day 4** | **Full-Network Value & Policy Training** | Train all layers (`w1, w2, w3, w_pol`) on GPU using blended game outcomes and teacher evaluations, gated by `60+0.5` SPRT matches. | **Measured by SPRT/LOS** |
-| **Day 5** | **Validation & Packaging** | Run final self-play, Bratko-Kopec (`bk.epd`) & tactical (`tactics.epd`) benchmarks, and package updated binaries (`GiraffeGPU` and `GiraffeGPU.exe`). | **Measured by EPD/SPRT** |
-| **Total** | **120 Hours (5 Days)** | **~100–120 Full Cycles at `60+0.5` (`--concurrency 2` across Dual GPUs)** | **Statistically Gated** |
+| **Day 1** | **Search Parameter Optimization (SPSA)** | Automated tuning of search heuristics using `tune_spsa.py` (`5` iterations $\times$ `6` games per cycle at `60+0.5`, `--concurrency 2`: LMR, Null-Move $R$, Aspiration Window, and ProbCut margins) + `25` self-play games/cycle (`startpos` + 8 random plies, `80ms/move`). | **Measured by SPSA** |
+| **Day 2** | **Self-Play & Tactical Distillation** | Dual-GPU self-play from `startpos` + 8 random plies (`50` games/cycle, `80ms/move`, Stockfish `depth 10` teacher), 10-epoch 70/30 recency-weighted CUDA training, and 40-game SPRT matches at `60+0.5` (`--concurrency 2`). | **Measured by SPRT/LOS** |
+| **Day 3** | **Large-Scale Dual-GPU Self-Play** | Continuous dual-GPU self-play from `startpos` + 8 random plies (`50` games/cycle), 10-epoch CUDA training, and 40-game SPRT / `LOS >= 80%` gating at `60+0.5`. | **Measured by SPRT/LOS** |
+| **Day 4** | **Full-Network Value & Policy Training** | Train all layers (`w1, w2, w3, w_pol`) on GPU (`50` games/cycle, `--lr 0.0005 --policy-lr 0.001 --max-output-delta 0.05`) using blended game outcomes and teacher evaluations, gated by `60+0.5` SPRT matches. | **Measured by SPRT/LOS** |
+| **Day 5** | **Validation & Benchmarks** | Run final self-play (`20` games/cycle) and Bratko-Kopec (`bk.epd` @ `500ms`) & tactical (`tactics.epd` @ `200ms`) benchmarks, generating `testing/results/5day_final_report.md`. | **Measured by EPD/SPRT** |
+| **Total** | **120.03 Hours (5 Days)** | **754 Cycles · 17,360 Self-Play Games · 15 Promoted Networks** | **~1750 $\rightarrow$ ~2335 Elo** |
 
 #### Commands to Run and Monitor
 
@@ -437,8 +437,8 @@ python3 testing/autonomous_5day.py --stop
 #### Fault-Tolerance, State Persistence, & Historical Checkpoints (`rating_evals/`)
 - **Resumable**: State is continuously persisted to `testing/results/autonomous_state.json`. If the machine restarts or the process is stopped, running `--daemon` or `--start` will automatically resume exactly where it left off.
 - **Dedicated Checkpoints Folder (`rating_evals/`)**: Whenever a candidate network wins an SPRT/LOS promotion match in either Phase 1 or Phase 2, it is deployed to `eval.net` and **automatically archived in the `rating_evals/` folder** named `rating_evals/<elo>_eval.net`:
-  - [`rating_evals/orginal_eval.net`](file:///home/idiot/GiraffeGPU/rating_evals/orginal_eval.net) — Initial pre-training bootstrap network (`~1750 Elo`)
-  - [`rating_evals/1850_eval.net`](file:///home/idiot/GiraffeGPU/rating_evals/1850_eval.net) — Day 1 GPU-activated network (`~1850 Elo`)
+  - [`rating_evals/orginal_eval.net`](rating_evals/orginal_eval.net) — Initial pre-training bootstrap network (`~1750 Elo`)
+  - [`rating_evals/1850_eval.net`](rating_evals/1850_eval.net) — Day 1 GPU-activated network (`~1850 Elo`)
   - `rating_evals/1895_eval.net`, `2010_eval.net`, `2105_eval.net`, `2135_eval.net`, ... — Automatically archived each time a network passes the promotion gate, with full match metadata logged in `testing/results/elo_progression.json`.
 - **Playing Against or Benchmarking Specific Elo Checkpoints**:
   ```bash
@@ -463,7 +463,7 @@ In reinforcement learning and teacher distillation, repeating the exact same hyp
 
 #### Zero Binary Recompilation Required
 Running Phase 2 requires **no changes or recompilation** to `./GiraffeGPU` (C++/CUDA):
-- **Externalized Neural Weights**: `./GiraffeGPU` loads [`eval.net`](file:///home/idiot/GiraffeGPU/eval.net) dynamically at startup (or via UCI `setoption name WeightsFile value <path>`).
+- **Externalized Neural Weights**: `./GiraffeGPU` loads [`eval.net`](eval.net) dynamically at startup (or via UCI `setoption name WeightsFile value <path>`).
 - **Runtime-Configurable Search Parameters**: All 5 SPSA-tuned search parameters (`AspirationWindow`, `NullMoveReduction`, `LMRMovesThreshold`, `LMRDepthThreshold`, `ProbCutMargin`) are live UCI options read automatically from `testing/results/best_search_options.txt`.
 - **Parameterized Native CUDA Trainer**: `./GiraffeGPU train` already accepts `epochs`, `lr`, `policy_lr`, `l2`, and `max_output_delta` directly on the command line:
   ```bash
@@ -491,11 +491,11 @@ Running Phase 2 requires **no changes or recompilation** to `./GiraffeGPU` (C++/
 
 | Day | Focus Area | What the Phase 2 Daemon Executes | Expected Elo Trajectory (Dual GPU) |
 | :--- | :--- | :--- | :--- |
-| **Day 1** | **Micro-SPSA Search Refinement** | Fine-tunes `AspirationWindow`, `NullMoveReduction`, `LMRMovesThreshold`, `LMRDepthThreshold`, and `ProbCutMargin` around the Phase 1 best vector (`--step-scale 0.5 --resume-best`) + 30 opening-book self-play games/cycle (`depth 14` teacher). | **~2335 $\rightarrow$ ~2455 Elo** *(Achieved)* |
-| **Day 2** | **Master Opening Book Distillation** | 50 dual-GPU self-play games/cycle from `openings.epd` (`120ms/move`, `depth 14` teacher) + 15-epoch CUDA AdamW training + 40-game SPRT/LOS promotion gauntlets at `60+0.5`. | **~2455 $\rightarrow$ ~2665+ Elo** *(Achieved)* |
-| **Day 3** | **Deep Middlegame & Policy Sharpening** | High-priority policy-head distillation (`--policy-lr 0.0025`) on complex middlegames so GiraffeGPU searches Stockfish's top choice first at 2–3x higher rate. | **~2665 $\rightarrow$ ~2730+ Elo** |
-| **Day 4** | **Endgame & Tight Trust-Region Tuning** | Fine-grained full-network updates (`--lr 0.0003 --max-output-delta 0.035`) across 70/30 recency replay buffer, gated by 40-game dual-GPU matches. | **~2730 $\rightarrow$ ~2800+ Elo** |
-| **Day 5** | **Master Validation & Packaging** | Final validation self-play, deeper Bratko-Kopec (`1000ms/pos`) & tactical (`500ms/pos`) suites, and packaging of `GiraffeGPU`, `GiraffeGPU.exe`, and `eval.net`. | **~2750–2850+ Elo** |
+| **Day 1** | **Micro-SPSA Search Refinement** | Fine-tunes `AspirationWindow`, `NullMoveReduction`, `LMRMovesThreshold`, `LMRDepthThreshold`, and `ProbCutMargin` around the Phase 1 best vector (`--step-scale 0.5 --resume-best`), plus `30` opening-book self-play games/cycle (`depth 14` teacher), 15-epoch CUDA training, and 40-game SPRT/LOS gauntlets. | **~2335 $\rightarrow$ ~2455 Elo** *(Achieved)* |
+| **Day 2** | **Master Opening Book Distillation** | `50` dual-GPU self-play games/cycle from `openings.epd` (`120ms/move`, `depth 14` teacher) + 15-epoch CUDA AdamW (`--lr 0.0003 --policy-lr 0.0025 --max-output-delta 0.035`) + 40-game `60+0.5` SPRT/LOS gauntlets + EPD benchmarks. | **~2455 $\rightarrow$ ~2665+ Elo** *(Achieved)* |
+| **Day 3** | **Deep Middlegame & Policy Sharpening** | Continues `50` games/cycle from `openings.epd` (`120ms/move`, `depth 14` teacher) with policy-head sharpening (`--policy-lr 0.0025`), 70/30 recency replay, and 40-game SPRT/LOS gauntlets. | **~2665 $\rightarrow$ ~2730+ Elo** |
+| **Day 4** | **Endgame & Tight Trust-Region Tuning** | Continues `50` games/cycle with fine-grained full-network updates (`--lr 0.0003 --max-output-delta 0.035`) across 70/30 recency replay buffer, gated by 40-game dual-GPU matches. | **~2730 $\rightarrow$ ~2800+ Elo** |
+| **Day 5** | **Master Validation & Final Gauntlet** | `25` validation self-play games/cycle, 15-epoch CUDA refinement, 40-game SPRT/LOS gauntlet, and deeper Bratko-Kopec (`1000ms/pos`) & tactical (`500ms/pos`) suites. | **~2750–2850+ Elo** |
 
 #### Process Guard & Dedicated State Files
 - **Phase 1 Process Guard**: `autonomous_phase2.py` checks `testing/results/autonomous.pid` on startup and refuses to launch if Phase 1 is still active (unless `--force` is passed), preventing both daemons from competing for GPUs.
