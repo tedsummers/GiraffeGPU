@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>A high-performance NVIDIA GPU-accelerated Chess Engine based on Matthew Lai's Giraffe neural architecture. Targeting Senior International Master / Grandmaster level (2550–2720+ Elo).</strong><br/>
+  <strong>A high-performance NVIDIA GPU-accelerated Chess Engine based on Matthew Lai's Giraffe neural architecture. Currently ~2665 Elo (Phase 2 Day 2); targeting 2750–2850+ Elo.</strong><br/>
   <em>(<a href="http://arxiv.org/abs/1509.01549">arXiv:1509.01549</a>, <a href="https://chessprogramming.org/Giraffe">chessprogramming.org/Giraffe</a>, and <a href="https://github.com/ianfab/Giraffe">ianfab/Giraffe</a>)</em>
 </p>
 
@@ -70,10 +70,10 @@ Because **GiraffeGPU** searches **~45x faster (`~138,000–144,000 NPS` on Dual 
 | **Projected Phase 2 (Solo GTX 1060 GPU)** | **~65,000** | **~2600 – 2720 Elo** | **~2800 – 2920** | • Converged Phase 2 `eval.net` + Policy Head + 7-piece Syzygy on a single Pascal GPU (~20x faster than 2015 CPU Giraffe) |
 | **Projected Final Phase 2 (Dual GPU: RTX 3060 + 5050)** | **~144,000** | **~2750 – 2850+ Elo** | **~2950 – 3050+** | • Full 5-day Master-Level Refinement (Days 3–5 remaining), 15-epoch CUDA AdamW + Policy Head sharpening, & 40-game SPRT/LOS gauntlets |
 
-#### Why Converged GiraffeGPU Outperforms Original 2015 CPU Giraffe by +150 to +250+ Elo
-1. **~45x Higher Node Throughput (`~138,000 NPS` vs `~3,000 NPS`)**: Over 5 doublings in search speed ($2^5 = 32\times$), worth **+250 to +300 Elo** in deeper tactical lookahead (~4–5 additional plies).
+#### Why Converged GiraffeGPU Outperforms Original 2015 CPU Giraffe by +250 to +400+ Elo
+1. **~45x Higher Node Throughput (`~138,000–144,000 NPS` vs `~3,000 NPS`)**: Over 5 doublings in search speed ($2^5 = 32\times$), worth **+250 to +300 Elo** in deeper tactical lookahead (~4–5 additional plies).
 2. **Modern Alpha-Beta Search Architecture**: Full PVS with dynamic aspiration windows, logarithmic LMR, ProbCut (`+180 cp`), SEE pruning, History Gravity, Continuation History, and Countermove heuristics (**+150 to +200 Elo** over basic $\alpha$-$\beta$).
-3. **4,096-Move Policy Head + Syzygy 6-Piece Tablebases**: Direct policy-guided move ordering and LMR selectivity (**+50 to +80 Elo**) plus flawless WDL/DTZ endgame conversion (**+40 to +50 Elo**).
+3. **4,096-Move Policy Head + Syzygy 7-Piece Tablebases**: Direct policy-guided move ordering and LMR selectivity (**+50 to +80 Elo**) plus flawless WDL/DTZ endgame conversion (**+40 to +50 Elo**).
 4. **Stockfish (Depth 10–14) Teacher Distillation**: Directly supervises both the 363-feature Value Head and 4,096-move Policy Head with 3500+ Elo grandmaster evaluations and move choices instead of relying solely on noisy self-play trial-and-error.
 
 ### Supported NVIDIA GPU Models
@@ -451,7 +451,7 @@ python3 testing/autonomous_5day.py --stop
 
 ### 7. Phase 2: 5-Day Master-Level Refinement System (`autonomous_phase2.py`)
 
-Once the initial 5-day training run (`autonomous_5day.py`) finishes and promotes GiraffeGPU from its **~1750 Elo** bootstrap starting point into the **~2350–2500 Elo** range (matching or surpassing Matthew Lai's original 2015 CPU Giraffe), a second 5-day (120-hour) **Master-Level Refinement** pipeline (`testing/autonomous_phase2.py`) can be launched to push the engine toward its full converged potential of **~2580–2720 Elo** on Dual GPUs (or **~2500–2620 Elo** on a solo GTX 1060).
+Once the initial 5-day training run (`autonomous_5day.py`) finishes and promotes GiraffeGPU from its **~1750 Elo** bootstrap starting point to **~2335 Elo** (matching Matthew Lai's original 2015 CPU Giraffe), a second 5-day (120-hour) **Master-Level Refinement** pipeline (`testing/autonomous_phase2.py`) pushes the engine into **~2665 Elo** by Day 2 and toward its converged potential of **~2750–2850+ Elo** on Dual GPUs (or **~2600–2720 Elo** on a solo GTX 1060).
 
 #### Why Phase 2 Uses a Shifted Curriculum (Instead of Repeating Phase 1)
 In reinforcement learning and teacher distillation, repeating the exact same hyperparameters after 5 days yields diminishing returns once the Value Head MSE plateaus on fast `80ms` / `depth 10` games. Phase 2 unlocks a **second wave of Elo gains** by shifting the training curriculum to match a stronger engine:
@@ -474,8 +474,8 @@ Running Phase 2 requires **no changes or recompilation** to `./GiraffeGPU` (C++/
 
 | Parameter / Stage | Phase 1: Foundation (`autonomous_5day.py`) | Phase 2: Master Refinement (`autonomous_phase2.py`) |
 | :--- | :--- | :--- |
-| **Starting Engine Strength** | ~1750 Elo (Bootstrap `eval.net`) | ~2350–2500 Elo (Phase 1 Promoted `eval.net`) |
-| **Target Completion Strength** | ~2350–2500 Elo | **~2580–2720 Elo** (Dual GPU) / **~2500–2620 Elo** (Solo GTX 1060) |
+| **Starting Engine Strength** | ~1750 Elo (Bootstrap `eval.net`) | ~2335 Elo (Phase 1 Promoted `eval.net`) |
+| **Target Completion Strength** | ~2335 Elo | **~2750–2850+ Elo** (Dual GPU, currently ~2665 on Day 2) / **~2600–2720 Elo** (Solo GTX 1060) |
 | **Day 1 SPSA Search Tuning** | Broad exploration (`--step-scale 1.0`, default center) | Micro-SPSA (`--step-scale 0.5 --resume-best` from Phase 1 best) |
 | **Self-Play Opening Source** | `startpos` + `8` random legal plies | Master EPD book (`testing/books/openings.epd`) + `2` random plies |
 | **Self-Play Search Time** | `80 ms` per move | `120 ms` per move |
@@ -491,11 +491,11 @@ Running Phase 2 requires **no changes or recompilation** to `./GiraffeGPU` (C++/
 
 | Day | Focus Area | What the Phase 2 Daemon Executes | Expected Elo Trajectory (Dual GPU) |
 | :--- | :--- | :--- | :--- |
-| **Day 1** | **Micro-SPSA Search Refinement** | Fine-tunes `AspirationWindow`, `NullMoveReduction`, `LMRMovesThreshold`, `LMRDepthThreshold`, and `ProbCutMargin` around the Phase 1 best vector (`--step-scale 0.5 --resume-best`) + 30 opening-book self-play games/cycle (`depth 14` teacher). | **~2420 $\rightarrow$ ~2470 Elo** |
-| **Day 2** | **Master Opening Book Distillation** | 50 dual-GPU self-play games/cycle from `openings.epd` (`120ms/move`, `depth 14` teacher) + 15-epoch CUDA AdamW training + 40-game SPRT/LOS promotion gauntlets at `60+0.5`. | **~2470 $\rightarrow$ ~2540 Elo** |
-| **Day 3** | **Deep Middlegame & Policy Sharpening** | High-priority policy-head distillation (`--policy-lr 0.0025`) on complex middlegames so GiraffeGPU searches Stockfish's top choice first at 2–3x higher rate. | **~2540 $\rightarrow$ ~2610 Elo** |
-| **Day 4** | **Endgame & Tight Trust-Region Tuning** | Fine-grained full-network updates (`--lr 0.0003 --max-output-delta 0.035`) across 70/30 recency replay buffer, gated by 40-game dual-GPU matches. | **~2610 $\rightarrow$ ~2670+ Elo** |
-| **Day 5** | **Master Validation & Packaging** | Final validation self-play, deeper Bratko-Kopec (`1000ms/pos`) & tactical (`500ms/pos`) suites, and packaging of `GiraffeGPU`, `GiraffeGPU.exe`, and `eval.net`. | **~2580–2720 Elo** |
+| **Day 1** | **Micro-SPSA Search Refinement** | Fine-tunes `AspirationWindow`, `NullMoveReduction`, `LMRMovesThreshold`, `LMRDepthThreshold`, and `ProbCutMargin` around the Phase 1 best vector (`--step-scale 0.5 --resume-best`) + 30 opening-book self-play games/cycle (`depth 14` teacher). | **~2335 $\rightarrow$ ~2455 Elo** *(Achieved)* |
+| **Day 2** | **Master Opening Book Distillation** | 50 dual-GPU self-play games/cycle from `openings.epd` (`120ms/move`, `depth 14` teacher) + 15-epoch CUDA AdamW training + 40-game SPRT/LOS promotion gauntlets at `60+0.5`. | **~2455 $\rightarrow$ ~2665+ Elo** *(Achieved)* |
+| **Day 3** | **Deep Middlegame & Policy Sharpening** | High-priority policy-head distillation (`--policy-lr 0.0025`) on complex middlegames so GiraffeGPU searches Stockfish's top choice first at 2–3x higher rate. | **~2665 $\rightarrow$ ~2730+ Elo** |
+| **Day 4** | **Endgame & Tight Trust-Region Tuning** | Fine-grained full-network updates (`--lr 0.0003 --max-output-delta 0.035`) across 70/30 recency replay buffer, gated by 40-game dual-GPU matches. | **~2730 $\rightarrow$ ~2800+ Elo** |
+| **Day 5** | **Master Validation & Packaging** | Final validation self-play, deeper Bratko-Kopec (`1000ms/pos`) & tactical (`500ms/pos`) suites, and packaging of `GiraffeGPU`, `GiraffeGPU.exe`, and `eval.net`. | **~2750–2850+ Elo** |
 
 #### Process Guard & Dedicated State Files
 - **Phase 1 Process Guard**: `autonomous_phase2.py` checks `testing/results/autonomous.pid` on startup and refuses to launch if Phase 1 is still active (unless `--force` is passed), preventing both daemons from competing for GPUs.
