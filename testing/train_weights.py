@@ -290,7 +290,7 @@ def save_weights(path, w1, b1, w2, b2, w3, b3, w_pol, b_pol):
 
 def train_on_dataset(data_path, in_weights_path, out_weights_path, epochs=3, lr=0.00025,
                      policy_lr=0.001, max_output_delta=0.02, seed=1337,
-                     outcome_weight=0.7, eval_scale=400.0, holdout=0.2, max_samples_limit=50000,
+                     outcome_weight=0.15, eval_scale=1000.0, holdout=0.2, max_samples_limit=50000,
                      use_gpu=True):
     w1, b1, w2, b2, w3, b3, w_pol, b_pol = load_weights(in_weights_path)
     base_policy_bias = list(b_pol)
@@ -312,17 +312,18 @@ def train_on_dataset(data_path, in_weights_path, out_weights_path, epochs=3, lr=
                 pol_idx = uci_to_policy_idx(best_move) if best_move else None
                 fen = item.get("fen")
                 if fen:
-                    # The engine's network output is white-perspective. UCI
-                    # search scores and self-play outcomes are stored from the
-                    # side-to-move perspective, so Black positions must be
-                    # sign-flipped before training the raw network output.
+                    # Skip non-quiet positions (in check / mid-capture) to avoid
+                    # corrupting static value evaluation with tactical noise.
+                    if item.get("is_quiet") is False:
+                        continue
+                    # The engine's network output is white-perspective in [-1, 1]
+                    # decoded linearly as cp = raw_score * 1000.0. Match that scale
+                    # directly so +100 cp from Stockfish trains to +0.10 (+100 cp).
                     white_sign = 1.0 if fen.split()[1] == "w" else -1.0
                     white_outcome = target * white_sign
                     eval_cp = float(item.get("eval_cp", 0.0))
                     white_eval_cp = eval_cp * white_sign
-                    eval_target = math.tanh(white_eval_cp / max(1.0, eval_scale))
-                    # Search score is a useful low-variance teacher, while the
-                    # terminal result keeps the target grounded in game truth.
+                    eval_target = max(-0.98, min(0.98, white_eval_cp / max(1.0, eval_scale)))
                     blended_target = (outcome_weight * white_outcome +
                                       (1.0 - outcome_weight) * eval_target)
                     samples.append((fen, blended_target, pol_idx))
@@ -519,10 +520,10 @@ def main():
     parser.add_argument("--max-output-delta", type=float, default=0.02,
                         help="Maximum per-cycle change to value output weights")
     parser.add_argument("--seed", type=int, default=1337, help="Training shuffle seed")
-    parser.add_argument("--outcome-weight", type=float, default=0.7,
+    parser.add_argument("--outcome-weight", type=float, default=0.15,
                         help="Weight of final game result in blended target")
-    parser.add_argument("--eval-scale", type=float, default=400.0,
-                        help="Centipawn scale for normalized search targets")
+    parser.add_argument("--eval-scale", type=float, default=1000.0,
+                        help="Centipawn scale matching engine inference (raw * 1000 cp)")
     parser.add_argument("--holdout", type=float, default=0.2,
                         help="Fraction reserved for validation")
     parser.add_argument("--policy-lr", type=float, default=0.001,

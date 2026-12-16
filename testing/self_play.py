@@ -202,6 +202,7 @@ def play_selfplay_game(engine_or_path, movetime=100, random_plies=6, max_moves=1
     # Play out moves
     result = "1/2-1/2" # default draw
     res_val = 0.5
+    adj_streak = 0
 
     for ply in range(len(moves_history), max_moves * 2):
         if board.is_game_over(claim_draw=True):
@@ -273,6 +274,16 @@ def play_selfplay_game(engine_or_path, movetime=100, random_plies=6, max_moves=1
                 teacher_bestmove = t_move
                 recorded_eval = t_cp
 
+        # Mark whether position is quiet (not in check, and best move is not a capture or promotion)
+        is_quiet = not board.is_check()
+        if is_quiet and teacher_bestmove:
+            try:
+                tm = chess.Move.from_uci(teacher_bestmove)
+                if board.is_capture(tm) or tm.promotion is not None:
+                    is_quiet = False
+            except Exception:
+                pass
+
         game_positions.append({
             "ply": ply,
             "fen": position_fen,
@@ -280,20 +291,28 @@ def play_selfplay_game(engine_or_path, movetime=100, random_plies=6, max_moves=1
             "move": best_move,
             "bestmove": teacher_bestmove,
             "eval_cp": recorded_eval,
-            "depth": depth
+            "depth": depth,
+            "is_quiet": is_quiet
         })
 
         moves_history.append(best_move)
         board.push_uci(best_move)
 
-        # Adjudicate extreme evaluations
-        if eval_score > 900:
-            result = "1-0" if white_to_move else "0-1"
-            res_val = 1.0 if result == "1-0" else 0.0
+        # Adjudicate extreme evaluations using teacher eval when available,
+        # requiring 4 consecutive decisive plies to prevent single-ply hallucinations.
+        adj_white_cp = recorded_eval if white_to_move else -recorded_eval
+        if adj_white_cp > 1000:
+            adj_streak = adj_streak + 1 if adj_streak > 0 else 1
+        elif adj_white_cp < -1000:
+            adj_streak = adj_streak - 1 if adj_streak < 0 else -1
+        else:
+            adj_streak = 0
+
+        if adj_streak >= 4:
+            result, res_val = "1-0", 1.0
             break
-        elif eval_score < -900:
-            result = "0-1" if white_to_move else "1-0"
-            res_val = 0.0 if result == "0-1" else 1.0
+        elif adj_streak <= -4:
+            result, res_val = "0-1", 0.0
             break
 
     if owns_engine:

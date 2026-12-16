@@ -242,8 +242,8 @@ def run_match(engine1_path, engine2_path, games=20, tc="60+0.5", book_path=None,
 
     stats = compute_stats(wins, losses, draws)
     sprt = compute_sprt(wins, losses, draws, elo0=elo0, elo1=elo1)
-    if sprt_mode and sprt['status'] == "CONTINUE" and total_played >= 20 and wins > losses and stats['los'] >= 80.0:
-        sprt['status'] = f"ACCEPTED (LOS {stats['los']:.1f}% >= 80.0% at match completion)"
+    if sprt_mode and sprt['status'] == "CONTINUE" and total_played >= 30 and wins > losses and stats['los'] >= 95.0:
+        sprt['status'] = f"ACCEPTED (LOS {stats['los']:.1f}% >= 95.0% at match completion)"
         print(f"\nSPRT Decision: {sprt['status']}")
 
     archived_checkpoint = None
@@ -267,9 +267,9 @@ def run_match(engine1_path, engine2_path, games=20, tc="60+0.5", book_path=None,
                         prog_data = json.load(f)
                 except Exception:
                     pass
-            # Apply Bayesian-damped Elo gain (clamped to [15, 45] Elo per promotion)
-            raw_elo = max(0.0, float(stats.get("elo", 25.0)))
-            damped_gain = max(15.0, min(45.0, raw_elo * 0.55 if raw_elo > 0 else 25.0))
+            # Apply conservative damped Elo gain (no artificial +15 Elo floor)
+            raw_elo = max(0.0, float(stats.get("elo", 0.0)))
+            damped_gain = max(0.0, min(25.0, raw_elo * 0.35))
             new_elo = float(prog_data.get("current_elo", 1850.0)) + damped_gain
             elo_tag = int(round(new_elo / 5.0) * 5)
             evals_dir = os.path.join(repo_dir, "rating_evals")
