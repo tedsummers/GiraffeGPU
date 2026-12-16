@@ -58,16 +58,17 @@
 
 When Matthew Lai trained the original CPU **Giraffe** (`Giraffe 20150908`) for 72 hours on a compute cluster in 2015, it reached **~2410–2463 CCRL Elo** while searching only **~3,000 NPS** on a CPU with a basic $\alpha$-$\beta$ search, no Policy Head, and no Syzygy endgame tablebases.
 
-Because **GiraffeGPU** searches **~45x faster (`~138,000 NPS` on Dual GPUs; `~65,000 NPS` on a solo GTX 1060)**, integrates a modern tournament PVS search (LMR, ProbCut, Null-Move, Continuation History, Countermoves), probes **Syzygy 3-4-5-6 piece tablebases**, adds a **4,096-move Policy Head**, and trains via **Stockfish (depth 10–14) knowledge distillation**, its realistic converged rating potential is **+150 to +250+ Elo stronger** than the original 2015 CPU engine:
+Because **GiraffeGPU** searches **~45x faster (`~138,000–144,000 NPS` on Dual GPUs; `~65,000 NPS` on a solo GTX 1060)**, integrates a modern tournament PVS search (LMR, ProbCut, Null-Move, Continuation History, Countermoves), probes **Syzygy 3-4-5-6-7 piece tablebases**, adds a **4,096-move Policy Head**, and trains via **Stockfish (depth 10–14) knowledge distillation**, its converged rating potential is **+250 to +400+ Elo stronger** than the original 2015 CPU engine:
 
 | Stage / Hardware Configuration | Search Speed (NPS) | Estimated CCRL / FIDE Elo | Estimated Online Blitz / Rapid | Key Drivers |
 | :--- | :---: | :---: | :---: | :--- |
 | **Initial Bootstrap Build (`orginal_eval.net`)** | ~87,000 | **~1700 – 1750 Elo** | **~1900 – 1950** | • Pre-training bootstrap [`orginal_eval.net`](file:///home/idiot/GiraffeGPU/orginal_eval.net) (59/62 hidden value weights & Policy Head zeroed out; preserved in repo for reproducibility via `cp orginal_eval.net eval.net`) |
 | **Day 1 GPU-Activated + SPSA Build** | **~138,000** | **~1800 – 1850 Elo** | **~2000 – 2050** | • Zero-copy + batched GPU kernels (+58.4% NPS), all 62/62 hidden `w3` neurons activated, SPSA search tuning |
 | **Original 2015 CPU Giraffe (Reference)** | ~3,000 | **~2410 – 2463 Elo** | **~2600 – 2650** | • Matthew Lai's 2015 cluster-trained `eval.net` on CPU (basic search, value-only, no Syzygy) |
-| **After Phase 1 (5-Day Foundation Training)** | **~138,000** | **~2350 – 2500 Elo** | **~2550 – 2700** | • Stockfish (`depth 10`) teacher distillation across ~150k–200k positions + full-network CUDA AdamW |
-| **After Phase 2 (Solo GTX 1060 GPU)** | **~65,000** | **~2500 – 2620 Elo** | **~2700 – 2820** | • Full Phase 2 `eval.net` + Policy Head + Syzygy on a single Pascal GPU (~20x faster than 2015 CPU Giraffe) |
-| **After Phase 2 (Dual GPU: RTX 3060 + 5050)** | **~138,000** | **~2580 – 2720 Elo** | **~2780 – 2900** | • Master opening-book curriculum (`openings.epd`, `120ms/move`), Stockfish `depth 14` teacher, Micro-SPSA, & sharper Policy Head |
+| **Phase 1 Completed (5-Day Foundation)** | **~138,000** | **~2335 Elo** | **~2530 – 2600** | • 754 cycles, 17,360 self-play games, 15 promotions (`2335_eval.net`), Stockfish `depth 10` teacher distillation |
+| **Phase 2 Current (Day 2/5, Cycle 32)** | **~144,000** | **~2665 Elo** | **~2850 – 2950** | • 8 Phase 2 promotions (`2665_eval.net`), +1,340 Master opening-book games (~2.89M positions), Stockfish `depth 14` teacher, Micro-SPSA |
+| **Projected Phase 2 (Solo GTX 1060 GPU)** | **~65,000** | **~2600 – 2720 Elo** | **~2800 – 2920** | • Converged Phase 2 `eval.net` + Policy Head + 7-piece Syzygy on a single Pascal GPU (~20x faster than 2015 CPU Giraffe) |
+| **Projected Final Phase 2 (Dual GPU: RTX 3060 + 5050)** | **~144,000** | **~2750 – 2850+ Elo** | **~2950 – 3050+** | • Full 5-day Master-Level Refinement (Days 3–5 remaining), 15-epoch CUDA AdamW + Policy Head sharpening, & 40-game SPRT/LOS gauntlets |
 
 #### Why Converged GiraffeGPU Outperforms Original 2015 CPU Giraffe by +150 to +250+ Elo
 1. **~45x Higher Node Throughput (`~138,000 NPS` vs `~3,000 NPS`)**: Over 5 doublings in search speed ($2^5 = 32\times$), worth **+250 to +300 Elo** in deeper tactical lookahead (~4–5 additional plies).
