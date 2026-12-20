@@ -147,8 +147,8 @@ class AutonomousPipeline:
         candidate_options = f"WeightsFile={candidate_weights},{common_options}"
 
         # Quick mode is diagnostic only and must never promote a network.
-        # At 60+0.5 (~2.5-3 min/game), 40 games per SPRT cycle takes ~1.8 hours.
-        games = 2 if self.quick_test else 40
+        # At 60+0.5 (~2.5-3 min/game), 80 games per SPRT cycle gives 95% LOS higher statistical power.
+        games = 2 if self.quick_test else 80
         cmd = [
             sys.executable, os.path.join(TESTING_DIR, "match_sprt.py"),
             "--engine1", os.path.join(REPO_DIR, "GiraffeGPU"),

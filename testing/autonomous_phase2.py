@@ -5,7 +5,7 @@ Orchestrates a second 120-hour (5-day) self-improvement pipeline across both NVI
 building directly upon the Phase 1 promoted neural network (eval.net) and tuned search parameters:
   Day 1: Fine-grained Micro-SPSA search tuning (--step-scale 0.5 --resume-best) + Depth-14 opening-book self-play
   Day 2-4: Master opening-book Dual-GPU self-play (Depth-14 Stockfish teacher, 120ms movetime),
-           15-epoch full-network CUDA AdamW + Policy Head sharpening, and 40-game SPRT/LOS promotion gauntlets
+           15-epoch full-network CUDA AdamW + Policy Head sharpening, and 80-game SPRT/LOS promotion gauntlets
   Day 5: Final validation gauntlet, deeper EPD tactical benchmarks (1000ms BK / 500ms Tactics), and packaging
 """
 
@@ -180,7 +180,7 @@ class Phase2AutonomousPipeline:
         common_options = self.active_search_options()
         candidate_options = f"WeightsFile={candidate_weights},{common_options}"
 
-        games = 2 if self.quick_test else 40
+        games = 2 if self.quick_test else 80
         cmd = [
             sys.executable, os.path.join(TESTING_DIR, "match_sprt.py"),
             "--engine1", os.path.join(REPO_DIR, "GiraffeGPU"),
