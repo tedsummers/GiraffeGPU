@@ -51,7 +51,7 @@ def load_state():
     return {
         "phase": 2,
         "start_time": time.time(),
-        "total_seconds": 120 * 3600,  # 5 days
+        "total_seconds": 168 * 3600,  # 7 days
         "current_day": 1,
         "completed_cycles": 0,
         "total_selfplay_games": 0,
@@ -81,12 +81,12 @@ def is_pid_running(pid_file):
 
 
 class Phase2AutonomousPipeline:
-    def __init__(self, duration_hours=120, quick_test=False):
+    def __init__(self, duration_hours=168, quick_test=False):
         self.quick_test = quick_test
         self.duration_seconds = 900 if quick_test else duration_hours * 3600
+        self.total_days = 5 if quick_test else max(2, int(round(duration_hours / 24.0)))
         self.state = load_state()
-        if quick_test:
-            self.state["total_seconds"] = self.duration_seconds
+        self.state["total_seconds"] = self.duration_seconds
         self.running = True
 
         signal.signal(signal.SIGINT, self.handle_exit)
@@ -101,7 +101,7 @@ class Phase2AutonomousPipeline:
 
     def current_day(self):
         day = int(self.elapsed_hours() // 24) + 1
-        return min(day, 5)
+        return min(day, self.total_days)
 
     def active_search_options(self):
         search_options = ""
@@ -249,7 +249,7 @@ class Phase2AutonomousPipeline:
             cycle = self.state["completed_cycles"] + 1
             remaining_hrs = max(0.0, (self.duration_seconds - elapsed) / 3600.0)
 
-            log(f"--- Starting Phase 2 Cycle #{cycle} | Day {day}/5 | Remaining: {remaining_hrs:.1f} hrs ---")
+            log(f"--- Starting Phase 2 Cycle #{cycle} | Day {day}/{self.total_days} | Remaining: {remaining_hrs:.1f} hrs ---")
 
             if day == 1 or self.quick_test:
                 self.step_micro_spsa_tuning()
@@ -258,13 +258,13 @@ class Phase2AutonomousPipeline:
                     cand = self.step_train_weights()
                     self.step_sprt_gauntlet(cand)
 
-            if day in (2, 3, 4) or self.quick_test:
+            if (1 < day < self.total_days) or self.quick_test:
                 games_to_play = 4 if self.quick_test else 50
                 self.step_selfplay(games_to_play)
                 cand = self.step_train_weights()
                 self.step_sprt_gauntlet(cand)
 
-            if day == 5 or self.quick_test:
+            if day >= self.total_days or self.quick_test:
                 self.step_selfplay(2 if self.quick_test else 25)
                 cand = self.step_train_weights()
                 self.step_sprt_gauntlet(cand)
@@ -335,13 +335,15 @@ def print_status():
 
     running, pid = is_pid_running(PID_FILE)
     elapsed = time.time() - st["start_time"]
-    rem = max(0, st.get("total_seconds", 432000) - elapsed)
+    total_s = st.get("total_seconds", 168 * 3600)
+    total_days = max(2, int(round(total_s / 86400.0)))
+    rem = max(0, total_s - elapsed)
 
     print("=======================================================")
     print("GIRAFFEGPU PHASE 2 (MASTER REFINEMENT) STATUS")
     print("=======================================================")
     print(f"Process State:        {'RUNNING (PID ' + str(pid) + ')' if running else 'STOPPED / COMPLETED'}")
-    print(f"Current Day:          Day {st['current_day']} of 5")
+    print(f"Current Day:          Day {st['current_day']} of {total_days}")
     print(f"Elapsed Time:         {timedelta(seconds=int(elapsed))}")
     print(f"Remaining Time:       {timedelta(seconds=int(rem))}")
     print(f"Completed Cycles:     {st['completed_cycles']}")
@@ -386,7 +388,7 @@ def main():
     parser.add_argument("--test-run", action="store_true", help="Execute 1 rapid verification cycle (~15 mins)")
     parser.add_argument("--fresh", action="store_true", help="Reset Phase 2 state before starting")
     parser.add_argument("--force", action="store_true", help="Allow starting even if Phase 1 PID file is active")
-    parser.add_argument("--duration-hours", type=float, default=120.0, help="Override total duration in hours (default: 120)")
+    parser.add_argument("--duration-hours", type=float, default=168.0, help="Override total duration in hours (default: 168)")
 
     args = parser.parse_args()
 

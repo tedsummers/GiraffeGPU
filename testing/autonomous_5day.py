@@ -43,7 +43,7 @@ def load_state():
         except: pass
     return {
         "start_time": time.time(),
-        "total_seconds": 120 * 3600, # 5 days
+        "total_seconds": 168 * 3600, # 7 days
         "current_day": 1,
         "completed_cycles": 0,
         "total_selfplay_games": 0,
@@ -59,13 +59,13 @@ def save_state(state):
         json.dump(state, f, indent=2)
 
 class AutonomousPipeline:
-    def __init__(self, duration_hours=120, quick_test=False):
+    def __init__(self, duration_hours=168, quick_test=False):
         self.quick_test = quick_test
         # At 60+0.5 (~2.5-3 min/game), a quick smoke-test cycle needs ~15 minutes (900s)
         self.duration_seconds = 900 if quick_test else duration_hours * 3600
+        self.total_days = 5 if quick_test else max(2, int(round(duration_hours / 24.0)))
         self.state = load_state()
-        if quick_test:
-            self.state["total_seconds"] = self.duration_seconds
+        self.state["total_seconds"] = self.duration_seconds
         self.running = True
 
         # Signal handlers for graceful shutdown
@@ -81,7 +81,7 @@ class AutonomousPipeline:
 
     def current_day(self):
         day = int(self.elapsed_hours() // 24) + 1
-        return min(day, 5)
+        return min(day, self.total_days)
 
     def step_spsa_tuning(self):
         log(">> [Day 1 Focus] Executing SPSA search parameter tuning...")
@@ -202,19 +202,19 @@ class AutonomousPipeline:
             day = self.current_day()
             self.state["current_day"] = day
             cycle = self.state["completed_cycles"] + 1
-            log(f"\n--- [Cycle {cycle} | Day {day}/5 | Elapsed: {elapsed/3600:.2f} hrs] ---")
+            log(f"\n--- [Cycle {cycle} | Day {day}/{self.total_days} | Elapsed: {elapsed/3600:.2f} hrs] ---")
 
             if day == 1:
                 # Day 1: Search parameter optimization + initial self-play
                 self.step_spsa_tuning()
                 self.step_selfplay(games_count=2 if self.quick_test else 25)
-            elif day in (2, 3, 4):
-                # Day 2-4: Self-play generation & TD-learning backprop
+            elif 1 < day < self.total_days:
+                # Days 2-6: Self-play generation & TD-learning backprop
                 self.step_selfplay(games_count=2 if self.quick_test else 50)
                 cand = self.step_train_weights()
                 self.step_sprt_gauntlet(cand)
-            elif day == 5:
-                # Day 5: Validation gauntlet, benchmarks, and packaging
+            elif day >= self.total_days:
+                # Final Day: Validation gauntlet, benchmarks, and packaging
                 self.step_selfplay(games_count=2 if self.quick_test else 20)
                 self.step_benchmarks()
 
@@ -268,7 +268,8 @@ def print_status():
         state = json.load(f)
 
     elapsed_s = time.time() - state["start_time"]
-    total_s = state.get("total_seconds", 120 * 3600)
+    total_s = state.get("total_seconds", 168 * 3600)
+    total_days = max(2, int(round(total_s / 86400.0)))
     pct = min(100.0, (elapsed_s / total_s) * 100.0)
 
     is_running = False
@@ -287,7 +288,7 @@ def print_status():
     print("GiraffeGPU Autonomous 5-Day Improvement Status")
     print("=======================================================")
     print(f"Status:             {status_str}")
-    print(f"Current Day:        Day {state.get('current_day', 1)} / 5")
+    print(f"Current Day:        Day {state.get('current_day', 1)} / {total_days}")
     print(f"Elapsed Time:       {elapsed_s/3600:.2f} hours / {total_s/3600:.1f} hours ({pct:.1f}%)")
     print(f"Completed Cycles:   {state.get('completed_cycles', 0)}")
     print(f"Self-Play Games:    {state.get('total_selfplay_games', 0)}")
@@ -350,7 +351,7 @@ def main():
     parser.add_argument("--stop", action="store_true", help="Gracefully stop the running autonomous session")
     parser.add_argument("--test-run", action="store_true", help="Run a 15-minute smoke test of the pipeline at 60+0.5")
     parser.add_argument("--fresh", action="store_true", help="Archive saved state and start again from Day 1")
-    parser.add_argument("--duration-hours", type=int, default=120, help="Total duration in hours (default: 120)")
+    parser.add_argument("--duration-hours", type=int, default=168, help="Total duration in hours (default: 168)")
 
     args = parser.parse_args()
 
@@ -371,7 +372,7 @@ def main():
     elif args.stop:
         stop_daemon()
     elif args.daemon:
-        cmd = [sys.executable, os.path.abspath(__file__), "--start"]
+        cmd = [sys.executable, os.path.abspath(__file__), "--start", "--duration-hours", str(args.duration_hours)]
         if args.test_run: cmd.append("--test-run")
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=os.setpgrp)
         print(f"Started GiraffeGPU autonomous pipeline in background (PID: {proc.pid}).")
